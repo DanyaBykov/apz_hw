@@ -1,0 +1,26 @@
+services:
+  facade-service:
+    build:
+      context: ./facade-service
+    container_name: facade-service
+    ports:
+      - "8000:8000"
+    environment:
+      - LOGGING_SERVICE_URL=http://logging-service:8001
+      - COUNTER_SERVICE_URL=http://counter-service:8002
+    depends_on:
+      - logging-service
+      - counter-service
+
+  logging-service:
+    build:
+        context: ./logging-service
+    container_name: logging-service
+    ports:
+      - "8001:8001"
+  counter-service:
+    build:
+      context: ./counter-service
+    container_name: counter-service
+    ports:
+      - "8002:8002"
