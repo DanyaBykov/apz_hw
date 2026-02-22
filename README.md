@@ -1,4 +1,16 @@
-# apz_hw
+# Software architecture hw
+
+## Build
+
+To run this services, all you need to do is run a docker compose from the root directory
+
+```bash
+docker-compose up --build
+```
+
+## Protocol examples
+
+Below you can see some examples of how to use the protocol from terminal
 
 ```bash
 curl -X POST "http://localhost:8000/transaction?user_id=user1&amount=100"
@@ -44,3 +56,22 @@ curl -X POST "http://localhost:8000/transaction?user_id=user2&amount=100"
 [$] curl "http://localhost:8000/accounts"
 {}%
 ```
+
+## Performance test
+
+To run the performance test use this command:
+
+```bash
+python3.11 perf_client.py
+```
+
+or if you wabt to change the test values you can do it like this:
+
+```bash
+python3.11 perf_client.py --clients 10 --tx-per-client 10000 --amount 1.0
+```
+
+You can adjust the arguments:
+- `--clients` — number of concurrent clients (default: 10)
+- `--tx-per-client` — transactions per client (default: 10000)
+- `--amount` — amount to add/subtract per transaction (default: 1.0)
