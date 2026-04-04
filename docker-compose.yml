@@ -1,4 +1,106 @@
 services:
+
+  # Hazelcast cluster
+  hazelcast-1:
+    image: hazelcast/hazelcast:5.3
+    container_name: hazelcast-1
+    ports:
+      - "5701:5701"
+    volumes:
+      - ./hazelcast/hazelcast.yaml:/opt/hazelcast/config/hazelcast.yaml
+
+  hazelcast-2:
+    image: hazelcast/hazelcast:5.3
+    container_name: hazelcast-2
+    ports:
+      - "5702:5701"
+    volumes:
+      - ./hazelcast/hazelcast.yaml:/opt/hazelcast/config/hazelcast.yaml
+
+  hazelcast-3:
+    image: hazelcast/hazelcast:5.3
+    container_name: hazelcast-3
+    ports:
+      - "5703:5701"
+    volumes:
+      - ./hazelcast/hazelcast.yaml:/opt/hazelcast/config/hazelcast.yaml
+
+  # MySQL for counter-service
+  mysql:
+    image: mysql:8
+    container_name: mysql
+    environment:
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+      MYSQL_DATABASE: counters
+      MYSQL_ROOT_PASSWORD: rootpassword
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "user", "-ppassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # logging-service
+  logging-service-1:
+    build:
+      context: ./logging-service
+    container_name: logging-service-1
+    ports:
+      - "8011:8001"
+    environment:
+      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
+      SERVICE_NAME: logging-service-1
+    depends_on:
+      - hazelcast-1
+      - hazelcast-2
+      - hazelcast-3
+
+  logging-service-2:
+    build:
+      context: ./logging-service
+    container_name: logging-service-2
+    ports:
+      - "8012:8001"
+    environment:
+      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
+      SERVICE_NAME: logging-service-2
+    depends_on:
+      - hazelcast-1
+      - hazelcast-2
+      - hazelcast-3
+
+  logging-service-3:
+    build:
+      context: ./logging-service
+    container_name: logging-service-3
+    ports:
+      - "8013:8001"
+    environment:
+      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
+      SERVICE_NAME: logging-service-3
+    depends_on:
+      - hazelcast-1
+      - hazelcast-2
+      - hazelcast-3
+
+  # counter-service
+  counter-service:
+    build:
+      context: ./counter-service
+    container_name: counter-service
+    ports:
+      - "8002:8002"
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: user
+      DB_PASSWORD: password
+      DB_NAME: counters
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # facade-service
   facade-service:
     build:
       context: ./facade-service
@@ -6,21 +108,10 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - LOGGING_SERVICE_URL=http://logging-service:8001
-      - COUNTER_SERVICE_URL=http://counter-service:8002
+      LOGGING_SERVICE_URLS: "http://logging-service-1:8001,http://logging-service-2:8001,http://logging-service-3:8001"
+      COUNTER_SERVICE_URL: "http://counter-service:8002"
     depends_on:
-      - logging-service
+      - logging-service-1
+      - logging-service-2
+      - logging-service-3
       - counter-service
-
-  logging-service:
-    build:
-        context: ./logging-service
-    container_name: logging-service
-    ports:
-      - "8001:8001"
-  counter-service:
-    build:
-      context: ./counter-service
-    container_name: counter-service
-    ports:
-      - "8002:8002"
