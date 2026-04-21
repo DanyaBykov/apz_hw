@@ -1,4 +1,6 @@
 import time, uuid, httpx, os, random
+import hazelcast
+import asyncio
 from fastapi import FastAPI, HTTPException
 
 app = FastAPI()
@@ -8,12 +10,47 @@ LOGGING_URLS = os.getenv(
     "http://logging-service-1:8001,http://logging-service-2:8001,http://logging-service-3:8001"
 ).split(",")
 COUNT_URL = os.getenv("COUNTER_SERVICE_URL", "http://counter-service:8002")
+MESSAGES_URLS = os.getenv(
+    "MESSAGES_SERVICE_URLS",
+    "http://messages-service-1:8003,http://messages-service-2:8003"
+).split(",")
+HZ_HOSTS = os.getenv(
+    "HAZELCAST_HOSTS",
+    "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
+).split(",")
 
 stats = {
     "total_logging_time": 0.0,
     "total_counter_time": 0.0,
     "request_count": 0,
 }
+
+hz_client = None
+message_queue = None
+
+
+@app.on_event("startup")
+async def startup():
+    global hz_client, message_queue
+    for attempt in range(15):
+        try:
+            hz_client = hazelcast.HazelcastClient(
+                cluster_members=HZ_HOSTS,
+                cluster_name="dev",
+            )
+            message_queue = hz_client.get_queue("messages-queue").blocking()
+            print(f"[facade-service] Connected to Hazelcast at {HZ_HOSTS}")
+            return
+        except Exception as e:
+            print(f"[facade-service] Hazelcast connection attempt {attempt + 1} failed: {e}")
+            await asyncio.sleep(3)
+    raise RuntimeError("[facade-service] Could not connect to Hazelcast after 15 attempts")
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    if hz_client:
+        hz_client.shutdown()
 
 
 async def call_logging(method: str, path: str, **kwargs):
@@ -29,6 +66,54 @@ async def call_logging(method: str, path: str, **kwargs):
         except Exception:
             continue
     raise HTTPException(status_code=503, detail="All logging-service instances unavailable")
+
+
+@app.post("/message")
+async def post_message(text: str):
+    if message_queue is None:
+        raise HTTPException(status_code=503, detail="Queue not available")
+
+    msg_id = str(uuid.uuid4())
+    payload = {"id": msg_id, "text": text, "timestamp": time.time()}
+
+    loop = asyncio.get_running_loop()
+    queued = await loop.run_in_executor(None, lambda: message_queue.offer(payload))
+    if not queued:
+        raise HTTPException(status_code=503, detail="Message queue is full")
+    print(f"[facade-service] Queued message id={msg_id} text={text!r}")
+
+    await call_logging("post", "/log", json={**payload, "transaction_id": msg_id, "user_id": "msg"})
+
+    return {"id": msg_id, "status": "queued"}
+
+
+@app.get("/messages")
+async def get_messages():
+    log_resp = await call_logging("get", "/logs/msg")
+    logs = log_resp.json()
+
+    ms_urls = MESSAGES_URLS.copy()
+    random.shuffle(ms_urls)
+    ms_messages = None
+    chosen_url = None
+    for url in ms_urls:
+        try:
+            async with httpx.AsyncClient(timeout=2.0) as client:
+                ms_resp = await client.get(f"{url}/messages")
+                ms_resp.raise_for_status()
+                ms_messages = ms_resp.json()
+                chosen_url = url
+                break
+        except Exception:
+            continue
+    if ms_messages is None:
+        raise HTTPException(status_code=503, detail="All messages-service instances unavailable")
+
+    return {
+        "from_logging_service": logs,
+        "from_messages_service": ms_messages,
+        "messages_service_url": chosen_url,
+    }
 
 
 @app.post("/transaction")

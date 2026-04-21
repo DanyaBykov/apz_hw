@@ -10,3 +10,8 @@ hazelcast:
           - hazelcast-1
           - hazelcast-2
           - hazelcast-3
+  queue:
+    messages-queue:
+      backup-count: 1
+      async-backup-count: 0
+      max-size: 0

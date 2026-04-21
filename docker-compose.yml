@@ -100,6 +100,35 @@ services:
       mysql:
         condition: service_healthy
 
+  # messages-service
+  messages-service-1:
+    build:
+      context: ./messages-service
+    container_name: messages-service-1
+    ports:
+      - "8031:8003"
+    environment:
+      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
+      SERVICE_NAME: messages-service-1
+    depends_on:
+      - hazelcast-1
+      - hazelcast-2
+      - hazelcast-3
+
+  messages-service-2:
+    build:
+      context: ./messages-service
+    container_name: messages-service-2
+    ports:
+      - "8032:8003"
+    environment:
+      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
+      SERVICE_NAME: messages-service-2
+    depends_on:
+      - hazelcast-1
+      - hazelcast-2
+      - hazelcast-3
+
   # facade-service
   facade-service:
     build:
@@ -110,8 +139,12 @@ services:
     environment:
       LOGGING_SERVICE_URLS: "http://logging-service-1:8001,http://logging-service-2:8001,http://logging-service-3:8001"
       COUNTER_SERVICE_URL: "http://counter-service:8002"
+      MESSAGES_SERVICE_URLS: "http://messages-service-1:8003,http://messages-service-2:8003"
+      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
     depends_on:
       - logging-service-1
       - logging-service-2
       - logging-service-3
       - counter-service
+      - messages-service-1
+      - messages-service-2
