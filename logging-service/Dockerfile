@@ -4,7 +4,7 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-RUN pip install fastapi uvicorn pydantic hazelcast-python-client
+RUN pip install fastapi uvicorn pydantic hazelcast-python-client httpx
 
 COPY . .
 

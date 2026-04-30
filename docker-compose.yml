@@ -1,5 +1,27 @@
 services:
 
+  consul:
+    image: hashicorp/consul:1.17
+    container_name: consul
+    ports:
+      - "8500:8500"
+    command: "agent -server -bootstrap-expect=1 -ui -client=0.0.0.0 -bind=0.0.0.0"
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  consul-init:
+    image: curlimages/curl:latest
+    container_name: consul-init
+    depends_on:
+      consul:
+        condition: service_healthy
+    command: >
+      sh -c "curl -sf -X PUT http://consul:8500/v1/kv/config/hazelcast/hosts --data 'hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701' && curl -sf -X PUT http://consul:8500/v1/kv/config/mq/queue_name --data 'messages-queue'"
+    restart: "no"
+
   # Hazelcast cluster
   hazelcast-1:
     image: hazelcast/hazelcast:5.3
@@ -48,12 +70,21 @@ services:
     ports:
       - "8011:8001"
     environment:
-      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
-      SERVICE_NAME: logging-service-1
+      CONSUL_URL: "http://consul:8500"
+      SERVICE_NAME: "logging-service"
+      SERVICE_HOST: "logging-service-1"
+      SERVICE_PORT: "8001"
     depends_on:
-      - hazelcast-1
-      - hazelcast-2
-      - hazelcast-3
+      consul:
+        condition: service_healthy
+      consul-init:
+        condition: service_completed_successfully
+      hazelcast-1:
+        condition: service_started
+      hazelcast-2:
+        condition: service_started
+      hazelcast-3:
+        condition: service_started
 
   logging-service-2:
     build:
@@ -62,12 +93,21 @@ services:
     ports:
       - "8012:8001"
     environment:
-      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
-      SERVICE_NAME: logging-service-2
+      CONSUL_URL: "http://consul:8500"
+      SERVICE_NAME: "logging-service"
+      SERVICE_HOST: "logging-service-2"
+      SERVICE_PORT: "8001"
     depends_on:
-      - hazelcast-1
-      - hazelcast-2
-      - hazelcast-3
+      consul:
+        condition: service_healthy
+      consul-init:
+        condition: service_completed_successfully
+      hazelcast-1:
+        condition: service_started
+      hazelcast-2:
+        condition: service_started
+      hazelcast-3:
+        condition: service_started
 
   logging-service-3:
     build:
@@ -76,12 +116,21 @@ services:
     ports:
       - "8013:8001"
     environment:
-      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
-      SERVICE_NAME: logging-service-3
+      CONSUL_URL: "http://consul:8500"
+      SERVICE_NAME: "logging-service"
+      SERVICE_HOST: "logging-service-3"
+      SERVICE_PORT: "8001"
     depends_on:
-      - hazelcast-1
-      - hazelcast-2
-      - hazelcast-3
+      consul:
+        condition: service_healthy
+      consul-init:
+        condition: service_completed_successfully
+      hazelcast-1:
+        condition: service_started
+      hazelcast-2:
+        condition: service_started
+      hazelcast-3:
+        condition: service_started
 
   # counter-service
   counter-service:
@@ -91,12 +140,20 @@ services:
     ports:
       - "8002:8002"
     environment:
+      CONSUL_URL: "http://consul:8500"
+      SERVICE_NAME: "counter-service"
+      SERVICE_HOST: "counter-service"
+      SERVICE_PORT: "8002"
       DB_HOST: mysql
       DB_PORT: "3306"
       DB_USER: user
       DB_PASSWORD: password
       DB_NAME: counters
     depends_on:
+      consul:
+        condition: service_healthy
+      consul-init:
+        condition: service_completed_successfully
       mysql:
         condition: service_healthy
 
@@ -108,12 +165,21 @@ services:
     ports:
       - "8031:8003"
     environment:
-      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
-      SERVICE_NAME: messages-service-1
+      CONSUL_URL: "http://consul:8500"
+      SERVICE_NAME: "messages-service"
+      SERVICE_HOST: "messages-service-1"
+      SERVICE_PORT: "8003"
     depends_on:
-      - hazelcast-1
-      - hazelcast-2
-      - hazelcast-3
+      consul:
+        condition: service_healthy
+      consul-init:
+        condition: service_completed_successfully
+      hazelcast-1:
+        condition: service_started
+      hazelcast-2:
+        condition: service_started
+      hazelcast-3:
+        condition: service_started
 
   messages-service-2:
     build:
@@ -122,12 +188,21 @@ services:
     ports:
       - "8032:8003"
     environment:
-      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
-      SERVICE_NAME: messages-service-2
+      CONSUL_URL: "http://consul:8500"
+      SERVICE_NAME: "messages-service"
+      SERVICE_HOST: "messages-service-2"
+      SERVICE_PORT: "8003"
     depends_on:
-      - hazelcast-1
-      - hazelcast-2
-      - hazelcast-3
+      consul:
+        condition: service_healthy
+      consul-init:
+        condition: service_completed_successfully
+      hazelcast-1:
+        condition: service_started
+      hazelcast-2:
+        condition: service_started
+      hazelcast-3:
+        condition: service_started
 
   # facade-service
   facade-service:
@@ -137,14 +212,24 @@ services:
     ports:
       - "8000:8000"
     environment:
-      LOGGING_SERVICE_URLS: "http://logging-service-1:8001,http://logging-service-2:8001,http://logging-service-3:8001"
-      COUNTER_SERVICE_URL: "http://counter-service:8002"
-      MESSAGES_SERVICE_URLS: "http://messages-service-1:8003,http://messages-service-2:8003"
-      HAZELCAST_HOSTS: "hazelcast-1:5701,hazelcast-2:5701,hazelcast-3:5701"
+      CONSUL_URL: "http://consul:8500"
+      SERVICE_NAME: "facade-service"
+      SERVICE_PORT: "8000"
+      SERVICE_HOST: "facade-service"
     depends_on:
-      - logging-service-1
-      - logging-service-2
-      - logging-service-3
-      - counter-service
-      - messages-service-1
-      - messages-service-2
+      consul:
+        condition: service_healthy
+      consul-init:
+        condition: service_completed_successfully
+      logging-service-1:
+        condition: service_started
+      logging-service-2:
+        condition: service_started
+      logging-service-3:
+        condition: service_started
+      counter-service:
+        condition: service_started
+      messages-service-1:
+        condition: service_started
+      messages-service-2:
+        condition: service_started
